@@ -11,6 +11,7 @@ signal fx(kind: String, data: Dictionary)
 signal settled
 signal booster_target(target: int)
 signal path_requested(dirs: Array)  # a path drawn from the robot (path_max > 1)
+signal guide_missed  # a lesson: the finger lifted without following the hand
 signal swap_requested(cell: int, dir: Vector2i)  # classic prototype: swap a gem with a neighbour  # a cell (the Laser: a DIRS index) picked for the armed booster
 
 const WARP_COL := Color("ff6bd8")
@@ -42,6 +43,9 @@ var focus: Array = []   # cells Mira is talking about; drawn as pulsing frames
 var guide: Array = []
 var lit: Array = []     # cells kept bright while a guided move dims the board (no frame)
 var _guide_t := 0.0
+## A lesson's path lifted halfway along the hand's move: it stays drawn, and the next drag (or
+## flick) goes on from its end, so a player who swipes a step at a time still gets there.
+var _parked := false
 const HAND_TIP := Vector2(0.22, 0.0)  # the fingertip in hand.png, as a share of its size
 ## Gems of a match within reach, shown after the player has been idle a while: they hop one
 ## after another with a halo and sparkles (set with set_glow, cleared on the next move).
@@ -895,6 +899,7 @@ var _drag_start := Vector2.ZERO  # where the finger went down (screen)
 var _drag_t0 := 0
 var _aim_bias := Vector2.ZERO  # travel (in steps) taken back by the rail pull and the walls
 var _path_drill := false  # the path is a single bump into rock (the Drill)
+var _drag_steps0 := 0  # steps the path had when this drag began (a parked lesson path's)
 
 
 func begin_drag(screen_pos: Vector2) -> bool:
@@ -904,16 +909,22 @@ func begin_drag(screen_pos: Vector2) -> bool:
 	_drag_start = screen_pos
 	_drag_t0 = Time.get_ticks_msec()
 	_aim_bias = Vector2.ZERO
-	_path_real = snap
-	_path_dirs = []
-	_path_cells = [snap.robot]
+	if _parked:
+		# go on from the end of the lesson path left halfway: no travel aims at its end
+		_parked = false
+		_aim_bias = -Vector2(Board.pos(_path_cells[-1]) - Board.pos(_path_cells[0]))
+	else:
+		_path_real = snap
+		_path_dirs = []
+		_path_cells = [snap.robot]
+		_path_match.clear()
+		_path_groups.clear()
+	_drag_steps0 = _path_dirs.size()
 	_path_drill = false
 	_path_t = 0.0
 	_path_rp = cell_center(snap.robot)
 	_finger = _path_rp
 	_lean = Vector2.ZERO
-	_path_match.clear()
-	_path_groups.clear()
 	Sfx.play("tap", 1.5)
 	if OS.has_feature("mobile"):
 		Input.vibrate_handheld(12)
@@ -955,11 +966,37 @@ func end_drag(screen_pos: Vector2) -> void:
 		return
 	_drawing = false
 	var moved := _cells_moved(screen_pos)
-	if Time.get_ticks_msec() - _drag_t0 <= FLICK_MS and moved.length() >= FLICK_MIN:
+	var flick := Time.get_ticks_msec() - _drag_t0 <= FLICK_MS and moved.length() >= FLICK_MIN
+	var way := Vector2i(int(signf(moved.x)), 0) if absf(moved.x) >= absf(moved.y) else Vector2i(0, int(signf(moved.y)))
+	if not guide.is_empty():
+		_end_lesson_drag(flick, way)
+		return
+	if flick:
 		# a flick: one step the way it went, whatever the path had drawn on the way
 		_path_drill = false
-		_path_dirs = [Vector2i(int(signf(moved.x)), 0) if absf(moved.x) >= absf(moved.y) else Vector2i(0, int(signf(moved.y)))]
+		_path_dirs = [way]
 	_finish_path()
+
+
+## A lesson's drag ends. A flick is one more step of the hand's move (if it goes the hand's
+## way); the whole move drawn plays; part of it stays drawn for the next drag (_parked); a lift
+## that got nowhere tells the lesson (guide_missed) and the hand shows the move again at once.
+func _end_lesson_drag(flick: bool, way: Vector2i) -> void:
+	if flick and _path_dirs.size() == _drag_steps0:
+		_path_step(way)  # refused unless it is the hand's next step
+	if _path_dirs.size() >= guide.size() - 1:
+		_finish_path()
+		return
+	var progressed := _path_dirs.size() > _drag_steps0
+	if _path_dirs.is_empty():
+		cancel_path()
+	else:
+		_parked = true
+		queue_redraw()
+	if not progressed:
+		bump(way)
+		guide_missed.emit()
+	_guide_t = 0.4  # the hand goes again now, from where the path stands
 
 
 ## The finger's travel since it went down, in cells. Measured on the screen and unscaled, so
@@ -1078,6 +1115,7 @@ func _preview() -> void:
 
 
 func _finish_path() -> void:
+	_parked = false
 	_path_tele = -1
 	_path_specials.clear()
 	_path_combo = {}
@@ -1099,6 +1137,7 @@ func _finish_path() -> void:
 ## The drawn path was not taken (the dig is busy or over): put the board back.
 func cancel_path() -> void:
 	_drawing = false
+	_parked = false
 	_path_tele = -1
 	_path_specials.clear()
 	_path_combo = {}
@@ -1441,8 +1480,8 @@ func _draw() -> void:
 			draw_circle(tc, cell * (0.5 + 0.9 * (1.0 - _tele_arm)), Color(col2.lightened(0.5), 0.5 * _tele_arm))
 		draw_arc(tc, cell * (0.5 + 0.05 * sin(_time * 9.0)), 0.0, TAU, 32, Color(col2, 0.9), cell * 0.06, true)
 		_draw_ghost_robot(tc, rsc, col2)
-	if _drawing or _path_lift > 0.0:
-		if _drawing:
+	if _drawing or _parked or _path_lift > 0.0:
+		if _drawing or _parked:
 			_draw_path()
 			for c in _path_specials:
 				_draw_special_aim(c)  # over the trail, so an armed special is never hidden
@@ -2060,8 +2099,25 @@ func _draw_guide() -> void:
 			draw_rect(Rect2(cell_origin(Board.pos(i)), Vector2(cell, pitch)), Color(0.04, 0.0, 0.1, dim))
 	if guide.is_empty():
 		return
+	# the hand's move stays on the board as a dotted route, its end ringed: what is left to
+	# draw (a lesson path lifted halfway goes on from where it stands)
+	var from := clampi(_path_cells.size() - 1, 0, guide.size() - 1) if _parked else 0
+	var g: Array = guide.slice(from)
+	var flow := fmod(_time * 1.2, 1.0)
+	for k in range(g.size() - 1):
+		var a := cell_center(g[k])
+		var b := cell_center(g[k + 1])
+		for j in 3:
+			var q := a.lerp(b, (j + flow) / 3.0)
+			draw_circle(q, cell * 0.1, Color(Pal.ACCENT, 0.85), true, -1.0, true)
+			draw_circle(q, cell * 0.06, Color(1, 1, 1, 0.95), true, -1.0, true)
+	var goal := cell_center(guide[-1])
+	draw_arc(goal, cell * (0.4 + 0.03 * sin(_time * 5.0)), 0.0, TAU, 32, Color(Pal.ACCENT, 0.9), cell * 0.09, true)
+	draw_arc(goal, cell * (0.4 + 0.03 * sin(_time * 5.0)), 0.0, TAU, 32, Color(1, 1, 1, 0.95), cell * 0.04, true)
+	if g.size() < 2:
+		return
 	# one loop: appear, press, draw the move cell by cell, hold at the end, lift, rest
-	var steps := guide.size() - 1
+	var steps := g.size() - 1
 	var press := 0.45
 	var per := 0.6  # s per cell
 	var move := per * steps
@@ -2071,7 +2127,7 @@ func _draw_guide() -> void:
 	var t := fmod(_guide_t, loop) - 0.4
 	if t < 0.0:
 		return
-	var at := cell_center(guide[0])
+	var at := cell_center(g[0])
 	var down := 1.0
 	var alpha := 1.0
 	if t < press:
@@ -2080,22 +2136,22 @@ func _draw_guide() -> void:
 	elif t < press + move:
 		var f := (t - press) / per
 		var k := int(f)
-		at = cell_center(guide[k]).lerp(cell_center(guide[mini(k + 1, steps)]), _ease(f - k))
+		at = cell_center(g[k]).lerp(cell_center(g[mini(k + 1, steps)]), _ease(f - k))
 		down = 0.85
 	elif t < press + move + hold:
-		at = cell_center(guide[steps])
+		at = cell_center(g[steps])
 		down = 0.85
 	else:
-		at = cell_center(guide[steps])
+		at = cell_center(g[steps])
 		var e := (t - press - move - hold) / lift
 		down = 0.85 + 0.15 * e
 		alpha = 1.0 - e
 	# the trail it leaves: the move the player is to copy
 	if t > press:
-		var pts := PackedVector2Array([cell_center(guide[0])])
+		var pts := PackedVector2Array([cell_center(g[0])])
 		var reached := clampf((t - press) / per, 0.0, float(steps))
 		for k in int(reached):
-			pts.append(cell_center(guide[k + 1]))
+			pts.append(cell_center(g[k + 1]))
 		if reached < steps:
 			pts.append(at)
 		if pts.size() >= 2:

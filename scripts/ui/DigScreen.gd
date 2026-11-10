@@ -103,6 +103,7 @@ func _ready() -> void:
 	view.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	view.move_requested.connect(_on_move)
 	view.path_requested.connect(_on_path)
+	view.guide_missed.connect(_on_guide_missed)
 	view.snap_changed.connect(_on_snap)
 	view.settled.connect(_on_settled)
 	view.fx.connect(_on_fx)
@@ -517,6 +518,13 @@ func _place_banner() -> void:
 ## [] when the line has none. Only that move is accepted while it is shown.
 func _guide_cells(st: Dictionary) -> Array:
 	return st.get("guide", []).map(func(c): return Board.idx(c))
+
+
+## A lesson's move lifted without following the hand (a swipe the wrong way, a tap): say how
+## paths are drawn, in the element banner (it goes on the next touch; the hand shows it again).
+func _on_guide_missed() -> void:
+	_coach.clear()
+	_banner.say("Keep your finger DOWN\nand follow the hand!")
 
 
 ## Does a move (its directions) follow the guided move, if one is shown?

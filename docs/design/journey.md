@@ -94,6 +94,14 @@ build power-ups in, the goals at the edges and in pockets.
 | 9 | **garden cross** (RM 12), the small peak: a thick plus; the rooms below start empty with webs on their floor | 32 webs + 17 rock | | drone + Pulsar |
 | 10 | **starfall**: a plus-shaped show board, thick webs everywhere, power-ups waiting | 54 webs | reward | Black hole |
 
+**Level 1's path, swipe by swipe** (playtest, 2026-11-10: players swiped like in any match-3,
+the lesson refused every swipe without a word, and after ~10 tries they thought the game was
+broken). While a lesson shows the hand's move: a swipe the hand's way draws one step of it and
+the path stays drawn when the finger lifts (BoardView `_parked`), the next swipe or drag goes on
+from there, and the whole move plays as one move once it is complete. A lift that gets nowhere
+shows "Keep your finger DOWN and follow the hand!" and the hand starts again at once, from
+where the path stands. The route stays on the board as moving dots with a ring on its end.
+
 **Full clear** (the user, 2026-10-23): a level's goals are every obstacle on its board, all of
 it; clearing part of the rock means nothing. `tests/run_tests.gd` (`_test_full_clear_goals`)
 checks it for levels 1..`Sites.JOURNEY_BUILT`.
