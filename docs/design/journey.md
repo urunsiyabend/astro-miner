@@ -84,7 +84,7 @@ build power-ups in, the goals at the edges and in pockets.
 | L | Idea (silhouette, layout) | Goal (all of it) | Element | Tip |
 |---|---|---|---|---|
 | 1 | 7x9, rock on the floor and in the corners, 3 colours | 15 rock | **path + rock** (guided) | – |
-| 2 | **wall** (RM 6): the bottom half is a wall of rock, the gems on top; the board grows as it breaks | 45 rock | | Pulsar |
+| 2 | **wall** (RM 6): the bottom half is a wall of rock, the gems in a 5-wide well cut into it; the well widens as it breaks | 61 rock | | Pulsar |
 | 3 | **edges** (RM 7): rock down the left edge, a step top-right, a thick 3x3 block bottom-right | 26 rock | **thick rock** (banner) | – |
 | 4 | **pyramid** (RM 8): an upside-down pyramid of rock, the board narrowing with it to a 1-wide tip | 26 rock | | Scout drone |
 | 5 | **plus** (RM 12): a rock plus splits the board in four; the two rooms below start empty | 17 rock | empty rooms (`-`) | Nova |
@@ -206,6 +206,15 @@ The loop, three levels at a time: build, measure, play on a phone, then the next
    targets for its **median**: level 1 about 4–5 moves, early levels about 7, never lost (40/40
    with the budget at least 2x its worst game). Free-play levels (no guide) use fresh boards
    each attempt; tier "intro" ≈ 92% first-try clears for people.
+   **The SLOPPY bot flatters a level** (2026-11-10): it plays every path out, cascades and all,
+   which no one does. On the old 9-wide L2 it cleared 40/40 in a median 12 of 22 moves, while a
+   bot drawing any path that matches (closer to a person) cleared 5/40. So early levels keep
+   the gems in a small area wrapped in the goal (Royal Match L4, L6–L8): every match then hits
+   the goal and a careless move is nearly as good as the best one. The well in L2 took that
+   bot from 5/40 to 28/40 at the same budget (goal still 45). With the goal at all 61 rocks the
+   tail is the problem: that bot does not aim at the last rocks, so it stays near 18/40 at 30
+   moves while the top-10 bot clears 36/40; people sit in between. Shorter paths do not help:
+   path_max 3 cut every bot's clears.
 6. **Record the solution** (`lesson_design.gd -- solve <id> <moves>`) in `tests/run_tests.gd`
    (TUTORIAL_SOLUTIONS, one path per entry); the tests replay it and check that the hand's
    moves are the solution's first moves.

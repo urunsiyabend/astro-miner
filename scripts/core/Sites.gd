@@ -69,16 +69,20 @@ const LIST := [
 		],
 	},
 	# L2 "wall" (Royal Match level 6): the bottom half of the board is a wall of rock and the
-	# gems sit on top of it. Every rock broken makes room, so the board grows as you dig.
+	# gems sit in a well cut into it, 5 columns wide. Every gem stands near rock, so any match
+	# breaks some (on the open 9-wide top only the bot, trying every path, found the useful
+	# ones); every rock broken widens the well. 30 moves: the bot picking among its 10 best
+	# paths clears 36 of 40, one drawing any path that matches 18 (it never aims at the last
+	# rocks, as a person does).
 	{
-		"id": "wall", "mode": "fall", "colours": 4, "tier": "intro", "energy": 22,
-		"goals": [{"type": "rock", "n": 45}],
+		"id": "wall", "mode": "fall", "colours": 4, "tier": "intro", "energy": 30,
+		"goals": [{"type": "rock", "n": 61}],
 		"tip": ["pulsar", "4 in a row makes a Pulsar. Swap with it: twin beams fire both ways, through rock."],
 		"rows": [
-			". . . . . . . . .",
-			". . . . . . . . .",
-			". . . . @ . . . .",
-			". . . . . . . . .",
+			"1 1 . . . . . 1 1",
+			"1 1 . . . . . 1 1",
+			"1 1 . . @ . . 1 1",
+			"1 1 . . . . . 1 1",
 			"1 1 1 1 1 1 1 1 1",
 			"1 1 1 1 1 1 1 1 1",
 			"1 1 1 1 1 1 1 1 1",
